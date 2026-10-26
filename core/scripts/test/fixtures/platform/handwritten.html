@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handwritten platform sample</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main data-isg-root>
+  <h1 data-isg-anchor="intro">A handwritten study page</h1>
+  <p>This page is not generated from slides. It checks that a plain HTML page can be packaged for StudyHub without a build step.</p>
+  <h2 data-isg-anchor="model">A tiny model</h2>
+  <p>The figure below is local and must survive packaging.</p>
+  <div class="diag" data-fig-id="FIG-HAND-01" data-fig-role="teaching">
+    <svg viewBox="0 0 120 40" width="240" height="80" role="img" aria-label="A line from A to B">
+      <line x1="10" y1="30" x2="110" y2="10" stroke="#1f6f8b" stroke-width="3"></line>
+      <circle cx="10" cy="30" r="4" fill="#1f6f8b"></circle>
+      <circle cx="110" cy="10" r="4" fill="#1f6f8b"></circle>
+    </svg>
+    <p class="caption">Figure 1. A straight path from A to B.</p>
+  </div>
+  <h2 data-isg-anchor="note">Handwritten note</h2>
+  <p id="note-text">Replace this paragraph with the reader's own explanation.</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

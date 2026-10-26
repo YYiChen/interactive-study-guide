@@ -1,11 +1,11 @@
 ---
 name: interactive-study-guide
-version: 5.3
+version: 5.5
 description: 将分批、来源多样、完整度不固定的学习资料（工科课程与工程数学，以及 IELTS 等语言学习资料）持续整理成面向零基础、最终能独立应考的交互式学习 HTML。采用 Core + Domain 三层结构，通用教学机制在 core/，领域适配器在 domains/（engineering 默认、ielts）。适用于概念+符号+公式+条件+推导+题型类课程，也适用于教师讲解、课堂笔记、语言素材、范文与个人经验总结类资料；支持后续任意新增、修订、替换、补充材料的增量重规划，避免知识断层、静默缩水、补丁式膨胀和考试边界误判。页面结构按读者任务选择原型，例题与训练等板块不写死。含图像/图纸类材料（电路图、装置图、框图、波形、扫描页插图）时，按"图资产登记 → 视觉需求 → 素材降级 → 结构核验"闭环处理，不把图当装饰、也不凭文字重绘关键结构。
 summary: 三层结构——core（通用教学机制、页面引擎、检查器，任何领域照跑）+ domains/<domain>（领域适配器：这类资料怎么读、知识怎么成节、页面怎么表达）+ 项目数据（由用户真实资料决定，不预设结构）。课件只提供线索，不是知识上限；模型主动补齐必要前置，并用知识依赖图、登记表、来源记录与增量状态管理保证内容不缩水、可稳定并入。图像与文字并行读取，视觉需求驱动配图，结构正确优先于交互丰富。执行支持 guided（步骤与工具支撑）/ autonomous（自主设计、等效验证）；共同质量底线不变，过程与验证按改动风险缩放。
 ---
 
-# Interactive Study Guide v5.3
+# Interactive Study Guide v5.5
 
 ## 目标
 
@@ -439,8 +439,18 @@ Gate D 还应确认：本地图像资源存在且页面真的加载出来；图�
 - 领域适配器本身的问题（判错领域、领域规则与资料不符）→ `domains/README.md`
 - 工程域口径 → `domains/engineering/domain.md`
 - IELTS 域口径 → `domains/ielts/domain.md`
+- 托管到 StudyHub、外挂笔记与公网部署 → `core/references/platform-delivery.md`
 
 某学科或某场考试的具体事故只能作为案例保存，不能升级成全局强制规则。案例放 `core/references/case-studies/`。
+
+## 17. 平台托管交付（可选）
+
+只有任务明确要把页面接入 StudyHub 时才读 `core/references/platform-delivery.md`。
+
+- 页面只通过 bridge v1 与平台通信，遵守四要素校验；批注锚点用 `data-isg-unit` / `data-isg-anchor`，不靠改 DOM 结构表达笔记。
+- 笔记是服务端权威数据：`ETag` + `If-Match` 乐观锁、`Idempotency-Key` 重试、412 冲突分支；构建/发布不得清空笔记。
+- 交付证据必须区分本地/回环、公网、平板实机三层；TLS 授权缺失时保持回环，不以明文或忽略证书冒充上线。
+- 合约哈希与验收清单见参考文档；本 skill 不复制平台源码。
 
 ---
 
@@ -461,6 +471,11 @@ Gate D 还应确认：本地图像资源存在且页面真的加载出来；图�
 - `core/references/evolution-governance.md` —— 多轮修改如何归位，避免补丁式膨胀。
 - `core/references/interactive-patterns.md` —— 图型分级 A/B/C、必须做交互的触发条件、可抄代码骨架、图容器契约。
 - `core/references/verification.md` —— 内容、依赖、正确性和技术验收。
+- `core/references/platform-delivery.md` —— 接入 StudyHub：bridge v1、笔记保存协议、部署拓扑红线、合约哈希与最小验收。
+- `core/scripts/package_material.py` —— 课程页打包 dry-run / ZIP / material-manifest 生成；不自动上传。
+- `core/scripts/publish_material.py` —— 显式发布：私有会话登录、上传预检、发布、读回页面/units；密码只从环境变量读取，TLS 始终校验。
+- `core/scripts/check_contract_sync.py` —— 核对 skill 内置 manifest schema 与 StudyHub 五个发布合约的固定 hash。
+- `core/assets/material-manifest.schema.json` / `material-manifest.example.json` —— 平台导入清单契约与可校验示例。
 - `core/references/case-studies/` —— 具体课程的教学事故与修复案例。
 - `core/assets/study-page-template.html` —— 成熟 HTML/UI 引擎与当前规则示范（`exam-prep` 完整参考实现）。
 - `core/assets/planning-workbench.md` —— 生成前内部施工图模板。

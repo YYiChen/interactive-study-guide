@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://studyhub.local/contracts/material-manifest.schema.json",
+  "title": "StudyHub material manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["manifestVersion", "course", "material", "build", "capabilities", "units", "files"],
+  "properties": {
+    "manifestVersion": { "const": 1 },
+    "course": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "code", "title"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "kind", "entrypoint", "language", "adapter"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kind": { "enum": ["ai-guide", "personal-html", "derived-note"] },
+        "entrypoint": { "$ref": "#/$defs/relPath" },
+        "language": { "type": "string", "pattern": "^[a-z]{2}(-[A-Za-z0-9]+)?$" },
+        "adapter": { "enum": ["interactive-study-guide-v1", "generic-html-v1"] },
+        "derivedFromNoteId": { "type": ["string", "null"], "format": "uuid" }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceRevision", "generator", "generatorVersion", "createdAt"],
+      "properties": {
+        "sourceRevision": { "type": "string" },
+        "generator": { "type": "string" },
+        "generatorVersion": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": { "enum": ["outline", "selection", "clip-text", "clip-math", "clip-figure", "navigate"] },
+      "uniqueItems": true
+    },
+    "units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "page", "selector", "label"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "page": { "$ref": "#/$defs/relPath" },
+          "selector": { "type": "string", "minLength": 1 },
+          "label": { "type": "string", "maxLength": 300 },
+          "anchorKey": { "type": "string", "maxLength": 300 }
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "bytes", "mime", "role"],
+        "properties": {
+          "path": { "$ref": "#/$defs/relPath" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "bytes": { "type": "integer", "minimum": 0 },
+          "mime": { "type": "string", "minLength": 1 },
+          "role": { "enum": ["html", "css", "js", "font", "image", "math", "other"] }
+        }
+      }
+    },
+    "externalLinks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "purpose"],
+        "properties": {
+          "url": { "type": "string", "format": "uri" },
+          "purpose": { "enum": ["navigation", "resource"] }
+        }
+      }
+    },
+    "trustMode": {
+      "enum": ["trusted-interactive", "quarantined-preview"],
+      "default": "trusted-interactive"
+    }
+  },
+  "$defs": {
+    "relPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))(?!.*[\\\\:])(?!.*//)(?!.*\\.$)[\\w.@+~()\\[\\] -]+(/[\\w.@+~()\\[\\] -]+)*$"
+    }
+  }
+}

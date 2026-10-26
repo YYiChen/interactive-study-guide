@@ -16,8 +16,14 @@
  */
 const fs = require('fs');
 const path = require('path');
-const file = process.argv[2];
-if (!file) { console.error('usage: node core/scripts/check_page.js <page.html>'); process.exit(2); }
+const args = process.argv.slice(2);
+let file = null, platformMode = false, manifestPath = null;
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--platform') platformMode = true;
+  else if (args[i] === '--manifest') manifestPath = args[++i] || null;
+  else if (!file) file = args[i];
+}
+if (!file) { console.error('usage: node core/scripts/check_page.js <page.html> [--platform] [--manifest <manifest.json>]'); process.exit(2); }
 const raw = fs.readFileSync(file, 'utf8');
 const html = raw.replace(/<!--[\s\S]*?-->/g, ' ');
 const slim = html.replace(/<script[\s\S]*?<\/script>/gi, ' ');
@@ -399,6 +405,79 @@ if (strict && qFigCount && !redrawnQ) out.push(`  question tabs use original fig
 /* 14f. legacy migration hint */
 if (!strict && figs.length) {
   INFO('legacy page: no data-visual-contract; figure integrity checks are advisory. Add <body data-visual-contract="v1"> + #isg-visual-map to opt in (see core/references/visual-material.md §2)');
+}
+
+/* 15. optional StudyHub platform contract (bridge v1) */
+if (platformMode || manifestPath) {
+  out.push('--- platform contract (StudyHub bridge v1) ---');
+  const heads = [...html.matchAll(/<h([1-4])\b([^>]*)>([\s\S]*?)<\/h\1>/gi)].map(mm => {
+    const keyM = /\bdata-isg-anchor\s*=\s*["']([^"']*)["']/i.exec(mm[2]);
+    const idM = /\bid\s*=\s*["']([^"']*)["']/i.exec(mm[2]);
+    const unitM = /\bdata-isg-unit\s*=\s*["']([^"']*)["']/i.exec(mm[2]);
+    return {
+      level: Number(mm[1]),
+      key: keyM ? keyM[1] : '',
+      id: idM ? idM[1] : '',
+      unit: unitM ? unitM[1] : '',
+      label: mm[3].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
+    };
+  });
+  const explicit = heads.filter(h => h.key);
+  const dupKeys = [...new Set(explicit.map(h => h.key).filter((x, i, a) => a.indexOf(x) !== i))];
+  if (dupKeys.length) FAIL(`[platform] duplicate data-isg-anchor: ${dupKeys.join(', ')} (anchorKey must be unique per page)`);
+  else if (explicit.length) out.push(`  explicit heading anchors unique (${explicit.length}/${heads.length})`);
+  if (!explicit.length && heads.length) INFO('[platform] no data-isg-anchor on headings; server will derive anchorKey from heading label (labels should stay stable across versions)');
+  if (/\bdata-studyhub-bridge\b/i.test(html)) WARN('[platform] page already contains data-studyhub-bridge; the platform injects the bridge at publish time (duplicate injection)');
+  const external = [...html.matchAll(/<(?:script|link|img|iframe|source)\b[^>]*\b(?:src|href)\s*=\s*["'](https?:\/\/[^"']+)["']/gi)].map(x => x[1]);
+  if (external.length) WARN(`[platform] page references external resources at runtime: ${[...new Set(external)].slice(0, 5).join(', ')} (offline reading promises local assets)`);
+
+  if (manifestPath) {
+    let manifest = null;
+    try {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    } catch (e) {
+      FAIL(`[platform] manifest unreadable: ${manifestPath} (${e.message})`);
+    }
+    if (manifest) {
+      if (manifest.manifestVersion !== 1) FAIL(`[platform] manifestVersion is ${manifest.manifestVersion}, expected 1`);
+      const entry = manifest.material && manifest.material.entrypoint;
+      if (!entry) FAIL('[platform] manifest.material.entrypoint missing');
+      else if (path.basename(entry) !== path.basename(file)) WARN(`[platform] manifest entrypoint is ${entry}, checker page is ${path.basename(file)}`);
+      const units = Array.isArray(manifest.units) ? manifest.units : [];
+      const unitIds = units.map(u => u && u.id).filter(Boolean);
+      const anchorKeys = units.map(u => u && u.anchorKey).filter(Boolean);
+      if (!units.length) FAIL('[platform] manifest.units is empty');
+      if (new Set(unitIds).size !== unitIds.length) FAIL('[platform] duplicate unit ids in manifest');
+      if (new Set(anchorKeys).size !== anchorKeys.length) FAIL('[platform] duplicate anchorKey in manifest');
+      if (explicit.length) {
+        const pageKeys = new Set(explicit.map(h => h.key));
+        const manifestKeys = new Set(anchorKeys);
+        const missing = [...pageKeys].filter(k => !manifestKeys.has(k));
+        if (missing.length) WARN(`[platform] page anchors absent from manifest: ${missing.slice(0, 5).join(', ')}`);
+        const stale = [...manifestKeys].filter(k => !pageKeys.has(k));
+        if (stale.length) WARN(`[platform] manifest anchors absent from page: ${stale.slice(0, 5).join(', ')}`);
+      }
+      const root = path.dirname(path.resolve(manifestPath));
+      let checkedFiles = 0;
+      for (const f of (Array.isArray(manifest.files) ? manifest.files : [])) {
+        if (!f || !f.path) { FAIL('[platform] manifest file entry without path'); continue; }
+        if (f.path.includes('..') || /^[A-Za-z]:/.test(f.path) || f.path.startsWith('/')) { FAIL(`[platform] unsafe manifest path: ${f.path}`); continue; }
+        const target = path.resolve(root, f.path);
+        if (!fs.existsSync(target)) { FAIL(`[platform] manifest file missing: ${f.path}`); continue; }
+        const buf = fs.readFileSync(target);
+        if (typeof f.bytes === 'number' && f.bytes !== buf.length) FAIL(`[platform] size mismatch for ${f.path}: manifest ${f.bytes}, actual ${buf.length}`);
+        if (f.sha256) {
+          const digest = require('crypto').createHash('sha256').update(buf).digest('hex');
+          if (digest !== f.sha256) FAIL(`[platform] sha256 mismatch for ${f.path}`);
+        }
+        checkedFiles++;
+      }
+      out.push(`  manifest checked: ${units.length} unit(s), ${checkedFiles} file(s)`);
+    }
+  } else {
+    INFO('[platform] pass --manifest <manifest.json> to verify unit mapping and file hashes');
+  }
+  if (!fail) out.push('  platform structural checks OK (bridge runtime still needs a real browser)');
 }
 
 /* final */
