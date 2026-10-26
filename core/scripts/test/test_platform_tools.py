@@ -15,13 +15,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE = ROOT / "core/scripts/package_material.py"
+PUBLISH = ROOT / "core/scripts/publish_material.py"
 CHECKER = ROOT / "core/scripts/check_page.js"
 FIXTURE = Path(__file__).resolve().parent / "fixtures/platform"
 
 
-def run(args: list[str], cwd: Path) -> subprocess.CompletedProcess:
+def run(args: list[str], cwd: Path, env_extra: dict | None = None) -> subprocess.CompletedProcess:
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
+    env.update(env_extra or {})
     return subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
@@ -75,6 +77,49 @@ class PlatformToolsTest(unittest.TestCase):
         check = run(["node", str(CHECKER), str(page), "--platform"], self.root)
         self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
         self.assertIn("duplicate data-isg-anchor", check.stdout)
+
+    def test_missing_resource_fails_package(self):
+        page = self.root / "handwritten.html"
+        page.write_text(page.read_text(encoding="utf-8") + '\n<img src="missing.png" alt="x">\n', encoding="utf-8")
+        result = run(
+            [
+                sys.executable,
+                str(PACKAGE),
+                str(page),
+                "--course-code",
+                "DEMO101",
+                "--course-title",
+                "Demo course",
+                "--material-title",
+                "Handwritten sample",
+            ],
+            self.root,
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("missing references", (result.stdout + result.stderr).lower())
+
+    def test_publish_refuses_plaintext_public_base(self):
+        dummy = Path(self.tmp.name) / "dummy.zip"
+        with zipfile.ZipFile(dummy, "w") as archive:
+            archive.writestr("handwritten.html", "<html></html>")
+        common = [
+            sys.executable,
+            str(PUBLISH),
+            "--zip",
+            str(dummy),
+            "--course-id",
+            "00000000-0000-0000-0000-000000000000",
+            "--title",
+            "sample",
+            "--username",
+            "owner",
+        ]
+        public = run(common + ["--base", "http://example.com"], self.root, {"STUDYHUB_PASSWORD": "x"})
+        self.assertEqual(public.returncode, 2, public.stdout + public.stderr)
+        self.assertIn("refusing plaintext HTTP", public.stderr)
+        invalid = run(common + ["--base", "ftp://example.com"], self.root, {"STUDYHUB_PASSWORD": "x"})
+        self.assertEqual(invalid.returncode, 2, invalid.stdout + invalid.stderr)
+        self.assertIn("invalid base URL", invalid.stderr)
 
     def test_anchor_keys_with_apostrophes_are_not_truncated(self):
         page = self.root / "handwritten.html"

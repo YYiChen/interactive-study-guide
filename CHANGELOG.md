@@ -16,11 +16,13 @@
 
 - `check_page.js --platform` 解析引号属性时不再被锚点/标签内的单引号截断（真实页面 `heading:切应力与剪切率：把'变形快慢'…` 曾误报重复/漂移）。
 - manifest 漂移比对改用 id/标签兜底，未显式锚点的标题不再误报“清单锚点不在页面”。
+- `publish_material.py` 拒绝非 loopback 的明文 `http://` 发布地址（避免公网明文密码），非法 scheme 直接退出。
+- 测试补到 6 个：缺图、空/引号锚点、hash 漂移、重复锚点、非法发布地址。
 
 ### 维护入口
 
 ```powershell
-python core/scripts/check_contract_sync.py --repo C:\Projects\StudyHub
+python core/scripts/check_contract_sync.py --platform C:\Projects\StudyHub
 node core/scripts/check_page.js page.html --platform --manifest manifest.json
 python core/scripts/package_material.py page.html -o out.zip --manifest manifest.json --write
 $env:STUDYHUB_PASSWORD='...'; python core/scripts/publish_material.py --zip out.zip --course-id <uuid> --title "..."

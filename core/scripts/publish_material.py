@@ -27,6 +27,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from http.cookiejar import CookieJar
@@ -171,6 +172,13 @@ def main(argv: list[str] | None = None) -> int:
     zip_path = args.zip.resolve()
     if not zip_path.is_file():
         print(f"zip not found: {zip_path}", file=sys.stderr)
+        return 2
+    parsed = urllib.parse.urlsplit(args.base)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        print(f"invalid base URL: {args.base}", file=sys.stderr)
+        return 2
+    if parsed.scheme == "http" and parsed.hostname not in ("127.0.0.1", "::1", "localhost"):
+        print("refusing plaintext HTTP for a non-loopback host; use HTTPS", file=sys.stderr)
         return 2
 
     client = Client(args.base)
