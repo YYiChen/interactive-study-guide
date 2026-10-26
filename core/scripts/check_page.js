@@ -410,15 +410,16 @@ if (!strict && figs.length) {
 /* 15. optional StudyHub platform contract (bridge v1) */
 if (platformMode || manifestPath) {
   out.push('--- platform contract (StudyHub bridge v1) ---');
+  const attrOf = (attrs, name) => {
+    const m = new RegExp(`(?<![\\w-])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(attrs);
+    return m ? (m[1] !== undefined ? m[1] : m[2]) : '';
+  };
   const heads = [...html.matchAll(/<h([1-4])\b([^>]*)>([\s\S]*?)<\/h\1>/gi)].map(mm => {
-    const keyM = /\bdata-isg-anchor\s*=\s*["']([^"']*)["']/i.exec(mm[2]);
-    const idM = /\bid\s*=\s*["']([^"']*)["']/i.exec(mm[2]);
-    const unitM = /\bdata-isg-unit\s*=\s*["']([^"']*)["']/i.exec(mm[2]);
     return {
       level: Number(mm[1]),
-      key: keyM ? keyM[1] : '',
-      id: idM ? idM[1] : '',
-      unit: unitM ? unitM[1] : '',
+      key: attrOf(mm[2], 'data-isg-anchor'),
+      id: attrOf(mm[2], 'id'),
+      unit: attrOf(mm[2], 'data-isg-unit'),
       label: mm[3].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
     };
   });
@@ -451,11 +452,16 @@ if (platformMode || manifestPath) {
       if (new Set(anchorKeys).size !== anchorKeys.length) FAIL('[platform] duplicate anchorKey in manifest');
       if (explicit.length) {
         const pageKeys = new Set(explicit.map(h => h.key));
+        const pageIds = new Set(heads.map(h => h.id).filter(Boolean));
+        const pageLabels = new Set(heads.map(h => h.label));
         const manifestKeys = new Set(anchorKeys);
         const missing = [...pageKeys].filter(k => !manifestKeys.has(k));
         if (missing.length) WARN(`[platform] page anchors absent from manifest: ${missing.slice(0, 5).join(', ')}`);
-        const stale = [...manifestKeys].filter(k => !pageKeys.has(k));
-        if (stale.length) WARN(`[platform] manifest anchors absent from page: ${stale.slice(0, 5).join(', ')}`);
+        // Units without an explicit data-isg-anchor are matched by heading id or label; the server derives their key/id at publish.
+        const stale = units.filter(u => u && u.anchorKey && !pageKeys.has(u.anchorKey)
+          && !(u.selector && pageIds.has(String(u.selector).replace(/^#/, '')))
+          && !(u.label && pageLabels.has(String(u.label).slice(0, 80))));
+        if (stale.length) WARN(`[platform] manifest anchors absent from page: ${stale.slice(0, 5).map(u => u.anchorKey).join(', ')}`);
       }
       const root = path.dirname(path.resolve(manifestPath));
       let checkedFiles = 0;

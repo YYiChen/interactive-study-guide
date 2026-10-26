@@ -12,6 +12,11 @@
 - `core/scripts/check_page.js`：新增可选 `--platform` / `--manifest` 检查（重复显式锚点、运行时外链、清单唯一性/hash/路径穿越、页面与清单漂移）；默认行为不变。
 - `core/scripts/test/test_platform_tools.py` + `fixtures/platform/`：打包回环、重复锚点、manifest hash 漂移三个离线测试。
 
+### 5.5.1 — 2026-10-27
+
+- `check_page.js --platform` 解析引号属性时不再被锚点/标签内的单引号截断（真实页面 `heading:切应力与剪切率：把'变形快慢'…` 曾误报重复/漂移）。
+- manifest 漂移比对改用 id/标签兜底，未显式锚点的标题不再误报“清单锚点不在页面”。
+
 ### 维护入口
 
 ```powershell

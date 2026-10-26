@@ -76,6 +76,16 @@ class PlatformToolsTest(unittest.TestCase):
         self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
         self.assertIn("duplicate data-isg-anchor", check.stdout)
 
+    def test_anchor_keys_with_apostrophes_are_not_truncated(self):
+        page = self.root / "handwritten.html"
+        html = page.read_text(encoding="utf-8")
+        html = html.replace('data-isg-anchor="intro"', 'data-isg-anchor="heading:it\'s intro"')
+        html = html.replace('data-isg-anchor="model"', 'data-isg-anchor="heading:it\'s model"')
+        page.write_text(html, encoding="utf-8")
+        check = run(["node", str(CHECKER), str(page), "--platform"], self.root)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        self.assertNotIn("duplicate data-isg-anchor", check.stdout)
+
     def test_manifest_hash_drift_fails(self):
         manifest = self.root / "manifest.json"
         made = run(
