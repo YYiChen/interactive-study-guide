@@ -1,11 +1,11 @@
 ---
 name: interactive-study-guide
-version: 5.5
-description: 将分批、来源多样、完整度不固定的学习资料（工科课程与工程数学，以及 IELTS 等语言学习资料）持续整理成面向零基础、最终能独立应考的交互式学习 HTML。采用 Core + Domain 三层结构，通用教学机制在 core/，领域适配器在 domains/（engineering 默认、ielts）。适用于概念+符号+公式+条件+推导+题型类课程，也适用于教师讲解、课堂笔记、语言素材、范文与个人经验总结类资料；支持后续任意新增、修订、替换、补充材料的增量重规划，避免知识断层、静默缩水、补丁式膨胀和考试边界误判。页面结构按读者任务选择原型，例题与训练等板块不写死。含图像/图纸类材料（电路图、装置图、框图、波形、扫描页插图）时，按"图资产登记 → 视觉需求 → 素材降级 → 结构核验"闭环处理，不把图当装饰、也不凭文字重绘关键结构。
+version: 5.17
+description: 将分批、来源多样、完整度不固定的学习资料（工科课程与工程数学，以及 IELTS 等语言学习资料）持续整理成面向零基础、最终能独立应考的交互式学习 HTML。采用 Core + Domain 三层结构，通用教学机制在 core/，领域适配器在 domains/（engineering 默认、ielts）。适用于概念+符号+公式+条件+推导+题型类课程，也适用于教师讲解、课堂笔记、语言素材、范文与个人经验总结类资料；支持后续任意新增、修订、替换、补充材料的增量重规划，避免知识断层、静默缩水、补丁式膨胀和考试边界误判。页面结构按读者任务选择原型，例题与训练等板块不写死。遇到 PDF/Word/PPT/扫描页/图片时，先用 core/scripts/mineru_ingest.py 经 MinerU 解析入库（parsed/<doc-id>/full.md），再读正文与图；含图像/图纸类材料（电路图、装置图、框图、波形、扫描页插图）时，按"图资产登记 → 视觉需求 → 素材降级 → 结构核验"闭环处理，不把图当装饰、也不凭文字重绘关键结构。
 summary: 三层结构——core（通用教学机制、页面引擎、检查器，任何领域照跑）+ domains/<domain>（领域适配器：这类资料怎么读、知识怎么成节、页面怎么表达）+ 项目数据（由用户真实资料决定，不预设结构）。课件只提供线索，不是知识上限；模型主动补齐必要前置，并用知识依赖图、登记表、来源记录与增量状态管理保证内容不缩水、可稳定并入。图像与文字并行读取，视觉需求驱动配图，结构正确优先于交互丰富。执行支持 guided（步骤与工具支撑）/ autonomous（自主设计、等效验证）；共同质量底线不变，过程与验证按改动风险缩放。
 ---
 
-# Interactive Study Guide v5.5
+# Interactive Study Guide v5.17
 
 ## 目标
 
@@ -19,7 +19,7 @@ summary: 三层结构——core（通用教学机制、页面引擎、检查器�
 
 优先级：
 
-**知识正确 > 依赖完整 > 考试能力覆盖 > 内容不缩水 > 去重与认知负荷 > UI 精致。**
+**知识正确 > 能独立完成当前学习动作 > 依赖与考试能力覆盖 > 内容可查且不缩水 > UI 精致。覆盖和首次展示深度分别规划。**
 
 ---
 
@@ -80,6 +80,21 @@ summary: 三层结构——core（通用教学机制、页面引擎、检查器�
 
 详见 `core/references/incremental-project-state.md`。
 
+### 1.1 文档摄取（Material Intake）
+
+材料是 PDF / DOCX / PPTX / 扫描页 / 图片时，**先解析成 Markdown 与图片，再进入教学分析**；不要凭逐页截图硬读长文档，也不要把整份材料转成图片。
+
+固定动作（四步）：
+
+1. **入 raw/**：原始文件放 `raw/{slides,readings,papers,misc}/`，只读，不改名不覆盖；
+2. **解析**：运行 `core/scripts/mineru_ingest.py --file <path> --lang <ch|en>`（批量用 `--scan raw/`；先验质量可用 `--pages 1-5`）；
+3. **读产物**：正文读 `parsed/<doc-id>/full.md`，图读 `parsed/<doc-id>/images/`，表格/公式异常时回 `content_list.json` 或原页核对；
+4. **再判 impact**：把解析结果当作本次 Material Event 的内容，按 §12 做增量，不要边读边改页面。
+
+规则与降级（无 token、超额度、扫描件、DOCX 效果差、表格错位）见 `core/references/document-ingestion.md`。图进入页面仍按 `visual-material.md` 的降级阶梯：**正文用 full.md，配图优先课程原件/页渲染裁切**，MinerU 抽图不替代精确电路图。
+
+Token 由用户级文件或环境变量提供，**不得写入 SKILL.md、页面、示例或仓库**。脚本纯标准库、按内容哈希幂等，重复扫描不会重复消耗额度。
+
 ---
 
 ## 2. 课件是课程线索，不是知识上限
@@ -102,6 +117,8 @@ A+B+C 可进入正式教学主线。D 默认放 `<details class="deep">` 或不�
 ---
 
 ## 3. 写 HTML 前先做内部施工图
+
+按 [首次学习路线](core/references/first-learning-path.md) 选一个可核对的小任务，明确最短依赖、就地唤醒、第一例及迁移题。
 
 首次创建先盘点当前可见材料；增量修改先读本轮材料、受影响 HTML/片段和既有状态。仅在发现跨章节依赖或范围变化时扩大检查，不每轮重扫全项目。
 
@@ -176,6 +193,18 @@ A+B+C 可进入正式教学主线。D 默认放 `<details class="deep">` 或不�
 
 交付前做 Symbol Registry ↔ 正文首现双向对账。
 
+**页面符号表（硬要求，可机检）**：教学页须提供可定位的页面级符号表。表可折叠或放在查阅区，首读路径就地解释当前所需符号。保留标记（`<table class="sym">`，列：符号 / 读法 / 含义 / 单位 / 角色 / 首现），覆盖公式里出现的每个符号；只承载下标的记号用 `<!-- sym-ignore: i, n, k -->` 声明忽略，索引/复习页用 `<!-- sym-exempt: 原因 -->` 豁免。交付前运行 `python core/scripts/check_symbols.py page.html`，缺失符号必须为 0。表只给定义入口，不替代正文首现处的解释。
+
+**先讲“有什么用 + 直觉”，再上公式**（`content-rules.md` §1.1）：在理解依赖处先交代用途与直觉，再给公式与适用条件。可用短例、问题、对照或读图动作，篇幅随任务调整。`check_intro.py` 逐节检查“第一个公式/表格之前有没有 ≥20 字人话”，`.tr` 目标行不算。
+
+**一节的粒度是一个「知识事件」**（`content-rules.md` §1.2）：一节只解决一个具体困境，概念名滞后于“读者已经感到缺它”的那一刻，代数步骤不跳但要说明这一步的意义，公式后必须有一处回读（代初值／取极限／验量纲／退化）。开头禁止能力清单、符号表预热、以及并列多个“方法一/二/三”；并列只允许出现在“怎么选”的决策节，且每个方法各自要有一次完整示范。写完一节用 §1.2 末尾的七条自查逐项过。
+
+**写完派干净上下文的子代理复审**（`first-learning-path.md` §粒度复审）：粒度是人工判定，不做机检。每写完一个单元或一次大改的章节，派隔离上下文的复审员，只给它成品入口、读者起点和一个代表性任务，不要传作者意图、自评或预期断点；复审只报问题不改稿，作者按报告修订并回验。
+
+**示范例先给题**（`content-rules.md` §4.1 第 0 步）：任何示范推导之前，先写清「已知 / 求 / 口径」三行；教学例也算，不止练习页。缺题面的推导，读者无法判断你在解什么问题。
+
+**推导要承接旧公式**（`content-rules.md` §4.1）：新结构/新记号/新公式第一次出现时，先指出已学过的关系，再说明本节哪个量变了；第一例写全“列关系 → 代入 → 通分 → 按幂次收项”，后续例可缩短但不得省掉决定系数落点的步骤；公式后给物理解释或自检（代边界值、退化为旧公式）。
+
 ---
 
 ## 7. 练习不是固定前置框，而是依赖审计
@@ -202,6 +231,8 @@ A+B+C 可进入正式教学主线。D 默认放 `<details class="deep">` 或不�
 
 练习覆盖以“能力单元”为单位，不要求每个微概念机械配一题。
 
+**但“不按微概念配题”≠“可以没有训练”。** 凡 `exam-prep` 原型，训练量按 §8 的下限表执行，并用 `core/scripts/check_training.py` 机检；页面上一道训练题都没有，是 Gate B 失败，不是“原型的自由选择”。
+
 ---
 
 ## 8. 页面原型：先定任务，再定结构
@@ -212,7 +243,7 @@ A+B+C 可进入正式教学主线。D 默认放 `<details class="deep">` 或不�
 
 | 原型 | 读者任务 | 板块结构 | 例题 / 训练 |
 |---|---|---|---|
-| `exam-prep`（默认） | 从零预习到能应付考试 | 总览 → 知识板块 → 📚 例题 → 📝 训练 → 🧾 总结 | 必备 |
+| `exam-prep`（默认） | 从零预习到能应付考试 | 总览 → 知识板块 → 📚 例题 → 📝 训练 → 🧾 总结 | 例题必备；训练必备：每单元 **≥8 题**、四层各 **≥2**、题型与考核同形（见下） |
 | `principle` | 看懂某个原理 / 实验“为什么、怎么用” | 总览 → 知识板块 → 🧾 总结 | **默认关闭**，用户明确要求才加 |
 | `review` | 考前压缩复习、速查 | 总览 → 知识板块（压缩表达）→ 🧾 总结 | 默认关闭 |
 | `custom` | 上述都不匹配 | 声明板块清单与取舍理由；已授权范围内执行，范围不清时确认 | 按声明 |
@@ -220,6 +251,7 @@ A+B+C 可进入正式教学主线。D 默认放 `<details class="deep">` 或不�
 规则：
 
 - 原型只规定**板块类别**的必备 / 可选 / 默认关闭，不规定板块数量；知识板块内部顺序仍按 §9“读者问题”划分，课程小可合并、大可拆多个 HTML；
+- **`exam-prep` 的训练下限（可机检）**：每个学习单元 **≥8 题**，四层各 **≥2**（基础 `basic` / 应用 `applied` / 读图或读表 `readchart` / 挑战 `challenge`）；**题型分布与已观察到的考核题型分布对齐**——某类题在已见考核中占 ≥1/3 时，训练中该类题不得少于总题数的 1/3（例：考核 46% 是“从曲线反推参数”，则读图反推类 ≥1/3）。容器加 `data-practice="…"`（契约见 `core/references/page-structure.md` §6.1），用 `core/scripts/check_training.py` 计数；凑不出的一层**记缺口并写明原因**，不降下限、不编题凑数。细则见 `core/references/content-rules.md` §8.1；
 - 原型选择必须向用户明示（一句话即可，如“按原理讲解型组织，不含例题与训练”）；
 - 页面必须声明所用原型：`<body data-archetype="principle">`，并在页面顶部注释写一句取舍理由；
 - `core/assets/study-page-template.html` 是 `exam-prep` 的**完整参考实现**；其他原型从它裁剪，裁剪步骤（删 tab、同步 TABS、清跳转键、checker 期望变化）见 `core/references/page-archetypes.md`；
@@ -285,6 +317,8 @@ Mastery Map 至少区分：
 
 即使某知识本身不单独考，只要它是已确认题型的必要前置，就仍必须教学。
 
+**考核材料到达时（`ASSESSMENT_REWEIGHT`）先回填覆盖表，再改页面**：题型 / 题号 / 分值占比 / 需要的解题动作 / 对应教学地址 / 覆盖状态。覆盖状态只用三种：`已教且有训练` / `已教但无训练` / `未教`；后两种必须在同一轮内修掉或登记为缺口，只更新目录不算处理。表与字段见 `core/references/incremental-project-state.md` §10，题型分布同时是 §8 训练对齐的证据来源。
+
 ---
 
 ## 12. 新材料到来时的固定增量流程
@@ -332,7 +366,7 @@ Mastery Map 至少区分：
 
 guided 默认基于 `core/assets/study-page-template.html`；autonomous 可自行组合或新增组件，保留既有页面有效契约及读者可达性，不为换风格重写成熟引擎。优先复用：
 
-- 顶层页签；
+- 顶层页签（**必须带滚动位置记忆**：切出存 `scrollY`、切回恢复、刷新从 `sessionStorage` 恢复；初始化 IIFE 要单独补恢复，见 `interactive-patterns.md §7**）；
 - 左侧自动大纲；
 - h2/h3 折叠；
 - scroll-spy；
@@ -342,7 +376,7 @@ guided 默认基于 `core/assets/study-page-template.html`；autonomous 可自�
 - 键盘可访问性；
 - `.recall / .bridge / .deep / .practice / .answer`。
 
-核心教学默认可见；第二种方法、长证明、局部技巧、答案默认折叠。
+首次学习需要的情境、示范和紧接的练手默认可见。全量符号表、可选的证明、专题延伸、第二种方法及答案按需展开。
 
 ### 图与视觉需求：先问"必须看见什么"，再问"怎么画"
 
@@ -373,6 +407,8 @@ guided 默认基于 `core/assets/study-page-template.html`；autonomous 可自�
 
 所有图（无论动静）都要有图注三要素：它让什么变得可见 / 应观察什么 / 最终结论是什么。交互旁必须有静态结论，读数必须与公式计算值一致。判定口径与可抄代码骨架见 `core/references/interactive-patterns.md`。
 
+**图注不得是某条规则的唯一出处。** 三要素里的“结论”指**这张图让人看到什么结论**，不是**这个板块的知识点**。硬判据：把页面上所有图注全部删掉，正文是否仍然讲得通？讲不通 → 知识点放错了位置，必须回迁正文。图注里出现“① ② ③”“规则”“必须”“第一步”之类条目化措辞，即视为知识点外溢，必须回迁（`core/references/content-rules.md` §6）。
+
 各领域的典型例子与 A/B/C 判定口径见对应领域适配器：工程 `domains/engineering/domain.md` §4；IELTS 等语言学习资料 `domains/ielts/page-patterns.md` §3。
 
 模板默认依赖 MathJax CDN，因此是单 HTML 文件，不是严格离线；用户要求离线时再本地化依赖。
@@ -383,6 +419,8 @@ guided 默认基于 `core/assets/study-page-template.html`；autonomous 可自�
 
 ## 15. 交付前四道 Gate
 
+**每一项都要指向具体产物里的具体东西**（`fig_id`、锚点、章节号、脚本输出）；写“已检查”“内容正确”而不指向产物，视为该项未完成。最小证据形态见 `core/references/verification.md` §0.1。
+
 ### Gate A — Coverage & Incremental State
 - 当前已见材料中的关键知识是否都有归宿？
 - 本轮 delta 是否都处理？
@@ -392,10 +430,15 @@ guided 默认基于 `core/assets/study-page-template.html`；autonomous 可自�
 - **图更新有没有造成知识、标注、参数或题目条件的丢失？**
 
 ### Gate B — Dependency & Learnability
+- 新建首次学习页、重排主要路线或大幅改写关键推导时，按 [独立盲审](core/references/first-learning-path.md#独立盲审) 委派隔离上下文的子代理，从默认入口遮住答案完成代表性变式。宿主、授权或资料隔离条件不足时做作者走查，并标注证据限制。局部小修只核对受影响部分。
 - 检查本轮新增/改变能力的依赖；大范围重组时再选有代表性的跨节能力，不为小修固定抽三处；
 - 符号首次使用前都定义了吗？
+- **页面符号表覆盖了正文全部符号吗？**（`check_symbols.py` 缺失数为 0）
 - 是否存在“答案会用、正文没教”的步骤？
-- 必须掌握的能力是否有有效示范或练习，而不是只讲不练？
+- **有示范吗？**（最小示范能隔离当前新知识、答案可自检）
+- **有训练吗？数量与题型是否达到 §8 下限？**（`check_training.py` 输出：总数、四层各几题、读图题几题）
+- 若已知考核材料，训练题型分布与考核分布是否对齐？未对齐的差额是否记录原因？
+- 把页面上所有图注删掉，正文是否仍然讲得通？（图注不得是规则的唯一出处）
 - **首次依赖某张图的讲解，附近能不能直接看到那张图？**
 - **读图所需的符号、方向、单位、极性是否已解释？**
 - **是否有题目依赖一张不可见、被折叠在答案里或"见其他页"的图？**
@@ -413,7 +456,11 @@ guided 默认基于 `core/assets/study-page-template.html`；autonomous 可自�
 
 ```bash
 node core/scripts/check_page.js your-page.html
+python core/scripts/check_math.py your-page.html
+python core/scripts/check_symbols.py your-page.html
 ```
+
+**`check_math.py` 的结果必须贴出，`<code>` 数学数为 0**；非零即 FAIL，不能以“渲染正常”放行——渲染正常只证明 LaTeX 没坏，不证明公式排版合规。正文裸公式与 `<sub>/<sup>` 是提示项，逐条确认（细读见 `core/references/verification.md` §D）。
 
 布局/裁切/导航有改动时检查相关浏览器状态；交互逻辑变化时检查相关代表状态及边界。可复用未受影响的已有证据，不固定全页、全设备、全控件重跑。
 
@@ -429,7 +476,11 @@ Gate D 还应确认：本地图像资源存在且页面真的加载出来；图�
 
 - 教学结构问题 → `core/references/teaching-architecture.md`
 - 内容表达/符号/公式问题 → `core/references/content-rules.md`
+- 公式排版（`<code>` 里塞公式、裸文本、伪上下标）→ `core/references/content-rules.md` §3.1 + `core/scripts/check_math.py`
+- 训练量不足、题型与考核不同形 → `SKILL.md` §8 下限 + `core/references/content-rules.md` §8.1 + `core/scripts/check_training.py`
+- 逐字稿/老师原话用得太多或不该用 → `core/references/verbatim-source-adapter.md`（optional，无逐字稿时不适用）
 - 新材料/版本/考试证据问题 → `core/references/incremental-project-state.md`
+- PDF/DOCX/PPTX/图片怎么先解析再读 → `core/references/document-ingestion.md` + `core/scripts/mineru_ingest.py`
 - 图的读取、选取、重绘、替换与核验问题 → `core/references/visual-material.md`
 - 来源补全边界 → `core/references/source-expansion-policy.md`
 - UI/导航 → `core/references/page-structure.md`
@@ -439,18 +490,18 @@ Gate D 还应确认：本地图像资源存在且页面真的加载出来；图�
 - 领域适配器本身的问题（判错领域、领域规则与资料不符）→ `domains/README.md`
 - 工程域口径 → `domains/engineering/domain.md`
 - IELTS 域口径 → `domains/ielts/domain.md`
-- 托管到 StudyHub、外挂笔记与公网部署 → `core/references/platform-delivery.md`
+- 用户明确要求交付到 StudyHub 时的上传契约与工具（可选）→ `core/references/platform-delivery.md`
 
 某学科或某场考试的具体事故只能作为案例保存，不能升级成全局强制规则。案例放 `core/references/case-studies/`。
 
 ## 17. 平台托管交付（可选）
 
-只有任务明确要把页面接入 StudyHub 时才读 `core/references/platform-delivery.md`。
+只有用户明确要求把页面交付到 StudyHub 时才读 `core/references/platform-delivery.md`。默认仍在本地生成并检查页面，不联网、不上传；用户没要求上传就不发布。
 
-- 页面只通过 bridge v1 与平台通信，遵守四要素校验；批注锚点用 `data-isg-unit` / `data-isg-anchor`，不靠改 DOM 结构表达笔记。
-- 笔记是服务端权威数据：`ETag` + `If-Match` 乐观锁、`Idempotency-Key` 重试、412 冲突分支；构建/发布不得清空笔记。
-- 交付证据必须区分本地/回环、公网、平板实机三层；TLS 授权缺失时保持回环，不以明文或忽略证书冒充上线。
-- 合约哈希与验收清单见参考文档；本 skill 不复制平台源码。
+- 发布是独立显式动作：先 `package_material.py` 打包（默认 dry-run，不自动上传），需要时 `--preflight-only` 预检，确认后再 `publish_material.py` 发布并读回。目标课程/材料必须显式（`--material-id` 或 `--new-material`）；同一 `materialId` + 新包 = 新版本。完成链接必须验证可打开（API 与 Web UI 不同源时传 `--reader-base`）；报告 `readerUrlVerified=false` 时只能说上传/发布完成，不能说平台已可读。
+- 上传端只依赖材料发布契约（manifest v1 + 平台 HTTP API）。兼容性用 `check_contract_sync.py` 做语义检查，不钉固定 hash；`/content` 读回不在静态契约声明内，由发布脚本运行时校验。
+- 只上传学习材料：**不读取、不覆盖个人 Note/Annotation**；重建 HTML 不清个人数据，旧版本出处仍可核查。账号、域名、base URL、部署路径等可变配置由任务环境或用户私有配置提供，不写进 skill。
+- 手写/平板、notes 内部协议、bridge 内部实现与服务器运维归平台；本 skill 只保留稳定引用，不追踪其内部变化，也不新增手写引擎、Air Actions 或机型假设。
 
 ---
 
@@ -461,20 +512,25 @@ Gate D 还应确认：本地图像资源存在且页面真的加载出来；图�
 - `core/README.md` —— core 层地图、硬规则清单、Domain Adapter Contract。
 - `core/references/execution-profiles.md` —— 引导/自主两条路径、模式选择、简短工作单、等效验证与停止条件。
 - `core/scripts/prepare_figure.py` —— 从图像或 PDF 准备原页/候选裁图/框选对照/来源记录，默认保留整页，不自动宣称图意正确。
+- `core/scripts/mineru_ingest.py` —— 把 PDF/DOCX/PPTX/图片经 MinerU 解析入库到 `parsed/<doc-id>/`（哈希幂等、可增量扫描）；规则见 `core/references/document-ingestion.md`。
 - `core/references/teaching-architecture.md` —— 预习教学结构、知识闭环、Canonical Teaching Location、练习梯度。
 - `core/references/source-expansion-policy.md` —— 不完整材料下如何主动补齐但不过度扩张。
+- `core/references/verbatim-source-adapter.md` —— **optional adapter**：有逐字稿/录像转写时才适用；引文三问、允许整条删除、位置与废引文类型、ASR 错字提醒。无逐字稿时整份不适用，不得据此判定页面不合规。
 - `core/references/incremental-project-state.md` —— 分批、乱序、修订、冲突材料的项目状态与考试证据管理。
-- `core/references/content-rules.md` —— 概念、符号/术语、公式/规则、推导、例子、练习的通用写法。
+- `core/references/content-rules.md` —— 概念、符号/术语、公式/规则、推导、例子、练习的通用写法；含 §1.2 知识事件粒度（一节一个困境、命名滞后、回读、开头三不要）、§3.1 公式排版形态、§8.1 训练量下限。
+- `core/scripts/check_math.py` —— 公式排版审计：`<code>` 数学数（必须为 0）、正文裸公式、`<sub>/<sup>` 数、LaTeX 容器数；退出码可接 CI。
 - `core/references/visual-material.md` —— 图像材料：文字/视觉并行读取、图资产登记、视觉需求（何时必须配图）、素材降级阶梯、技术边界、图文式题一致、状态阶梯与图的增量事件。
-- `core/references/page-structure.md` —— HTML 信息架构、标题层级、导航与组件契约。
+- `core/references/page-structure.md` —— HTML 信息架构、标题层级、导航与组件契约；含 §6.1 训练容器 `data-practice` 契约。
+- `core/scripts/check_training.py` —— 训练量下限审计：按 `data-practice` 数四层题量，校验总数与分层下限，报 `UNLABELED`。
+- `core/scripts/check_symbols.py` —— 符号表审计：教学页必须有 `<table class="sym">`；统计正文 LaTeX 中 ≥2 次的符号，列出未在表中定义者；支持 `<!-- sym-ignore: … -->` 与 `<!-- sym-exempt: 原因 -->`；退出码可接 CI。
 - `core/references/page-archetypes.md` —— 结构原型选型（考试预习 / 原理与讲解 / 复习速查 / 自定义）与模板裁剪步骤。
 - `core/references/evolution-governance.md` —— 多轮修改如何归位，避免补丁式膨胀。
-- `core/references/interactive-patterns.md` —— 图型分级 A/B/C、必须做交互的触发条件、可抄代码骨架、图容器契约。
+- `core/references/interactive-patterns.md` —— 图型分级 A/B/C、必须做交互的触发条件、可抄代码骨架、图容器契约、页签滚动位置记忆（§7）、专业术语英汉对照（§8）、侧栏推拉与字号调节（§9）、公式可复制（§10）。
 - `core/references/verification.md` —— 内容、依赖、正确性和技术验收。
-- `core/references/platform-delivery.md` —— 接入 StudyHub：bridge v1、笔记保存协议、部署拓扑红线、合约哈希与最小验收。
-- `core/scripts/package_material.py` —— 课程页打包 dry-run / ZIP / material-manifest 生成；不自动上传。
-- `core/scripts/publish_material.py` —— 显式发布：私有会话登录、上传预检、发布、读回页面/units；密码只从环境变量读取，TLS 始终校验。
-- `core/scripts/check_contract_sync.py` —— 核对 skill 内置 manifest schema 与 StudyHub 五个发布合约的固定 hash。
+- `core/references/platform-delivery.md` —— 可选：StudyHub 材料发布契约、打包/预检/发布/读回命令与数据边界（不记录平台实时部署状态）。
+- `core/scripts/package_material.py` —— 课程页打包 dry-run / ZIP / material-manifest 生成；默认不上传，目标材料需显式 `--material-id`。
+- `core/scripts/publish_material.py` —— 显式发布：私有会话登录、上传预检、发布、读回 entry/manifest/资源/units/旧版本，并验证 reader 链接可打开（`--reader-base` 支持 API 与 Web UI 不同源）；密码来自环境变量或私有 JSON，TLS 始终校验，幂等键稳定。
+- `core/scripts/check_contract_sync.py` —— 发布契约兼容检查：本地 schema/示例自洽，`--platform` 时校验平台 manifest schema 与 openapi 发布操作，输出契约指纹。
 - `core/assets/material-manifest.schema.json` / `material-manifest.example.json` —— 平台导入清单契约与可校验示例。
 - `core/references/case-studies/` —— 具体课程的教学事故与修复案例。
 - `core/assets/study-page-template.html` —— 成熟 HTML/UI 引擎与当前规则示范（`exam-prep` 完整参考实现）。

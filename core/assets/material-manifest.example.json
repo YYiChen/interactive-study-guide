@@ -17,7 +17,7 @@
   "build": {
     "sourceRevision": "example-0001",
     "generator": "interactive-study-guide",
-    "generatorVersion": "5.4",
+    "generatorVersion": "5.11",
     "createdAt": "2026-10-27T00:00:00Z"
   },
   "capabilities": ["outline", "selection", "clip-text", "clip-math", "clip-figure", "navigate"],

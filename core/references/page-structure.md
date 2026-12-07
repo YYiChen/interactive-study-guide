@@ -65,6 +65,22 @@ bridge/deep/answer 默认折叠。
 - 局部特殊技巧用 bridge；
 - 通用知识缺失必须回正文。
 
+### 6.1 训练容器契约（`exam-prep`）
+
+```html
+<div class="practice" data-practice="basic" id="p-u2-03">
+  <div class="practice-title">基础 3 · 由 G(s) 求直流增益</div>
+  题干……
+  <details class="answer"><summary>查看答案与讲解</summary><div class="detail-body">……</div></details>
+</div>
+```
+
+- `data-practice` 取值四选一：`basic` / `applied` / `readchart` / `challenge`（定义见 `content-rules.md` §8.1）；
+- 只标**训练题**。行内的“最小示范”“顺手核对”若不承担训练下限，不要加这个属性，避免把示范计成训练；
+- 缺属性 → `check_training.py` 记为 `UNLABELED`，不计入下限；属性值非法 → FAIL；
+- 计数以**页**为单位（一页 = 一个学习单元）。一页含多个单元时，分页，或用 `--min-total` 提高下限并在交付说明里写清是几倍；
+- 该属性是机检入口：不加就无法验收训练下限，等于这条规则形同不存在。
+
 ## 7. 总结页
 
 总结建议包含：

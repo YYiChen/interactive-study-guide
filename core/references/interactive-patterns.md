@@ -147,3 +147,106 @@ requestAnimationFrame(frame);
 折叠与侧栏导航的实现引擎在模板内（`core/assets/study-page-template.html`），不要在交互代码里重复造。
 
 交互元素的具体形态（词表高亮、对照卡、网络图、节奏滑块等）由领域适配器决定；本文件只管分级、最低要求与图容器契约。
+
+## 9. 侧栏推拉与字号调节（desktop 学习页必配）
+
+出处：XJME2610 现场反馈——"目录大纲本身占着位置，想能关掉/开启（左侧推拉入画）；电脑上学字太小，想能调字号"。
+
+### 侧栏推拉
+- 电脑端（≥1201px）不能只做 `display:none`（瞬间消失、正文不平滑扩展）。正确做法：收起时把 `.side` 的 `flex-basis`/`width`/`padding` 过渡到 0，同时 `transform:translateX(-100%)`、`opacity:0`；正文 `.main` 自动扩展。
+- 切换按钮在电脑端也要显示（原模板 `display:none` 只给窄屏）。窄屏抽屉沿用既有 `transform` + backdrop。
+- 实测判据（CDP）：点按钮后侧栏宽度 322→0、正文宽度增大；再点恢复 322。
+
+### 字号调节
+- 顶栏放 A− / 当前值 / A+ / 复位四个按钮，步幅 10%，范围 90–160%。
+- 用 `document.documentElement.style.zoom = (cur/100).toFixed(2)`，不要逐个改 px 字号——页面里大量硬编码 px（含 MathJax SVG、表格），zoom 一次搞定且不破坏布局。
+- 存 `localStorage`（key `isg-fontzoom`），刷新后 `apply()` 恢复；读写包 try/catch。
+- 注意：zoom 不会改变 `getComputedStyle(...).fontSize`（仍是 26px），验证时看 `getComputedStyle(document.documentElement).zoom` 和截图，不要误判为失败。
+- 实测判据：连点两次 A+ → zoom 1.2、显示 120%、localStorage=120；刷新后仍是 1.2/120%。
+
+## 10. 公式可复制（MathJax 页面必配）
+
+出处：XJME2610 三轮现场反馈。①"复制不了公式，遇到不懂的想复制去问 AI；复制出来的公式要易懂，不要一个公式就换行"；②"我不是要给每个公式单独一个复制，我是要能够直接选中，我能不能直接长按滑动选中"；③"对一些复杂公式的复制做的不是很好，**那种单独的分段的我复制不了**"。
+
+### 根因（三条独立，缺一条都会"复制不了"）
+1. MathJax 渲染后 DOM 里只剩 SVG，原 LaTeX 消失，`selection.toString()` 在公式处返回空/散字。
+2. **多行公式**（`aligned`/`cases`）的透明可选层若只有一行文字，拖第 2、3 行时浏览器只能落到第 1 行 → 只能选到第一行的一部分。
+3. **中文回退字形在 SVG 里是真实 `<text>` 节点且可被选中**。从公式外部往里拖时选区会落在这层散字上，copy 处理器没命中透明层，粘出来就是 `（\n重\n根\n）`。
+
+### 做法（全部在构建脚本里做，不改成品 HTML）
+**用户要的是"像选普通文字一样拖选"，不是每个公式挂一个复制按钮。不要做按钮。**
+
+1. **构建期**给每个公式插透明层（`data-tex` + `data-plain`）：
+   ```html
+   <span class="mathsrc"><span class="mls">可读文本</span></span>
+   ```
+   多行公式（`data-plain` 含换行）改 `class="mathsrc multiline"`，每行一个 `.ml` 子块。
+2. **LaTeX→可读文本必须用递归下降，不能用正则**。`\dfrac` 可以任意嵌套，正则处理不了配对花括号。要点：
+   - 花括号配对扫描（`group`）；`render/arg/tok` 三个小函数即可覆盖全部；
+   - 环境名只在 `\begin`/`\end` 处吞掉；`\\` 换行、`&` 丢弃；**`\\[4pt]` 的方括号是行距，要一起吞**，否则 `[4pt]` 会当正文吐出来；
+   - 命令四类：零参数符号表、吃一参数的包装（`\mathbf`/`\text`/`\mathcal`）、组合记号（`\hat`/`\bar` 贴 U+0302/U+0304）、整体丢弃（`\label`/`\hspace`）；未登记命令丢名字、保留花括号内容；
+   - **数学模式里裸空格不产生间距**：除 `\text{}` 内部外一律丢弃 → `∇ T`→`∇T`、`∂ x`→`∂x`；
+   - 关系符/箭头在符号表里写成带空格的值（`' ==> '`），否则 `0==>λ` 粘成一串。
+   验收：把页面所有 `\[..\]`/`\(..\)` 过一遍转换器，残留反斜杠命令应为 **0**（XJME2610 初版是 469 条脏）。
+3. **叠放顺序**：SVG 保持正常文档流负责显示；透明层 `position:absolute; z-index:2`。
+   - **不要反过来把 SVG 设成 absolute、让透明文本撑文档流**——MathJax 排版会退化成普通文本（分数变斜杠），只有截图能发现。
+4. **透明层要贴住 SVG，不要贴住容器**。display 公式在 `.eq` 里是居中的（XJME2610 实测 430px 公式 / 845px 容器），按容器铺满会让文字从左边起排，拖选位置与字符对不上。做法：外层 `.mathsrc` 铺满整块（保证在空白处按下也能命中公式），内层 `.mls` 由 JS 按 `svg.getBoundingClientRect()` 定位：
+   ```js
+   if(window.MathJax && MathJax.startup && MathJax.startup.promise) MathJax.startup.promise.then(alignMath);
+   window.addEventListener("load", ...); window.addEventListener("resize", ...);
+   ```
+   多行块再设 `mls.style.lineHeight = svgHeight / nLines`，让每行落在视觉行上。
+5. **禁止 SVG 文字被选中**：`.eq svg *, .inline-math svg *{user-select:none}`。不禁止的话，从公式外面拖进来会选中散字（见根因 3）。
+6. **copy 监听**：`range.intersectsNode(.mathsrc)` 判断是否碰到公式；碰到就 `cloneContents()` + TreeWalker 重建文本：
+   - 跳过 `mjx-container` 内的一切文本节点（散字）；
+   - **遇到 `.ml` 元素补一个 `\n`**，否则多行会粘成一串；
+   - `preventDefault()` 写入 `text/plain`。
+7. **构建脚本里含 JS 正则的字符串必须用原始字符串 `r"""..."""`**，否则 Python 把 `\t`/`\n` 变成真实 TAB/换行，JS 正则报 `Invalid regular expression: missing /`，整段脚本静默失效（只能靠 `Runtime.exceptionThrown` 发现）。
+8. **CSS 注释里不要写 `<text>`、`<div>` 这类标签字面量**：`check_page.js` 按全文数标签，注释里的尖括号会导致七页齐报 `text: open=18 close=17`。
+
+### 实测判据（CDP 真实鼠标，不用 Range API）
+四种手势都要测，全部通过才算完成：
+- **块内**从首字拖到末字 → 多行块应逐行可选、整块复制带换行；
+- **上一段**中部拖进公式中部 → 文本 + 公式连贯；
+- **块外上方空白**拖到**块外下方空白** → 得到整块公式（不得出现 `（重根）` 式散字）；
+- **左侧空白**拖进公式中部 → 得到对应行的内容。
+另外：截图确认 MathJax 排版未退化（分数、斜体、下标正常）；七页 `Runtime.exceptionThrown` 必须为 0。
+
+## 7. 页签滚动位置记忆（顶部页签必配）
+
+出处：XJME2610 现场反馈——“看到 30%，切出去看例题，切回来又要从头开始”。
+
+### 问题根因
+模板 `goto(id)` 末尾有 `window.scrollTo({top:0, behavior:"smooth"})`。它让每次切页签都强制回顶；页面里没有保存 `scrollY` 的地方。仅去掉这一句还不够，换页签时旧页的位置仍会丢。
+
+### 必备行为（四条，缺一不可）
+1. **切出前存**：在 `goto()` 改变 `.show` 之前，找到当前带 `.show` 的页签，把 `window.scrollY` 存入以页签 id 为键的对象。
+2. **切回时恢复**：切换 `.show` 后 `requestAnimationFrame(() => window.scrollTo(0, y))`，不要沿用 smooth（避免动画与 MathJax 重排打架）。
+3. **刷新也保持**：对象存进 `sessionStorage`，key 用 `isg-scroll:<pathname>` 按页面隔离；读写都包 `try/catch`，隐私模式禁用存储时退化为内存记忆、不报错。
+4. **初始化要补恢复**：首屏初始化 IIFE 直接改 class、不走 `goto()`，必须单独补一次恢复。MathJax 排版会改变文档高度，单靠一次 rAF 会被夹到接近 0——在 300 ms 和 1000 ms 各补一次，条件写 `if (window.scrollY < y - 20) scrollTo(0, y)`（不要写 `scrollY < 5`，实测排版前的位置常是 6，会漏掉）。
+
+### 判定标准（可复现的浏览器探针）
+用 CDP 驱动 headless Chrome（`--headless=new --remote-debugging-port`），实测四步：A 页滚到 1500 → 切 B（新页签应为 0）→ B 滚到 700 → 切回 A（应恢复 1500）、再切 B（应恢复 700）；另测写入 1234 后 reload，应恢复 1234。只检查源码里有没有 `scrollTo` 不算验证。
+
+### 适用边界
+单页多页签结构必配；独立 HTML 之间跳转不在此列（那是跨页面导航，由浏览器历史/链接负责）。侧栏目录 `gotoText()` 的目标定位优先于位置恢复，恢复逻辑只作用于 `goto()` 本身。
+
+## 8. 专业术语英汉对照：讲解就地括注优先（中文授课页面必配）
+
+出处：XJME2610 两轮现场反馈。第一轮：“课件是纯中文的，没有英文专业名词，比如偏导方程的阶英文是 order……不需要特别多，也不用通篇英文”。第二轮纠正：**“不是说只有小结也要加呀，你直接配在页面里某个具体位置，比如说讲解的时候，直接加在里面就好了，不要在最后小结的时候才加”**。
+
+### 主做法：讲解正文首次出现处就地括注
+- 术语**第一次被讲解时**在中文后紧跟 `（<span class="enTerm" data-term="xxx">English</span>）`。样式用淡灰小字（`.enTerm{font-size:.88em;color:var(--muted)}`），不抢中文。
+- 每个单元约 8–13 条命中即可；**不逐句夹英文，只标首次出现**。
+- 插在 `<p>` 正文段落或 h2/h3 标题里。标题里标注有附加收益：左侧大纲会自动带上英文，目录本身就是一份术语速查。
+- 必须避开：公式（`\(...\)`/`\[...\]`）、HTML 标签属性、SVG、脚本、`.cap` 图注、表格单元格、已有英文括注。
+- **绝不拆词**：按完整术语找锚点。曾把「大 O 记号」拆成「大」插成「一艘大（big-O notation）」、把「乘 t 性质」拆成「乘」插成「乘（multiplication by t）」，必须避免。
+- **否定语境跳过**：锚点前是「不/没/非/无/未」时不标（曾误生成「不收敛（convergence）」）。「阶/次」前是「二/一/三/高/低」等量词时跳过，避免「二阶（order）偏导」这类词中插入。
+- 正文写法与术语表用词不同时用别名定位（例：U4「精度阶」在正文写作「二阶精度」，U6「偏导数」写作「三个偏导」）。
+- 幂等：脚本检测 `data-term=` 存在即整页跳过，可重复运行。
+
+### 辅做法：小结集中速查表
+小结页仍可放一张 `table.term`（三列：中文 / 英文 / 一句话用途）作集中查阅，总览页放跨单元高频表；但**不能只有小结有**——讲解里没有就地标注就是不合格。每单元 11–17 条，表前必须有 `<p class="lead">`，否则 `check_intro.py` 判首个内容为表格。新表用 `class="term"` 而非 `class="sym"`，避免 `check_symbols.py` 误读。
+
+### 判定标准
+打开讲解页正文，抽查该单元核心术语（阶、order 等）：第一次讲到它时应能在同一句看到英文；左侧大纲若同步显示英文属于加分项。全文不应出现「不收敛（convergence）」式否定错配或「一艘大（big-O notation）」式拆词错配。

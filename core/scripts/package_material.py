@@ -8,11 +8,14 @@ Usage:
     python core/scripts/package_material.py site/index.html
     python core/scripts/package_material.py site/index.html --write out.zip
     python core/scripts/package_material.py site/index.html --write out.zip --manifest manifest.json \
-        --course-code DEMO101 --course-title "Demo course" --material-title "Demo guide"
+        --course-code DEMO101 --course-title "Demo course" --material-title "Demo guide" \
+        --material-id <existing material UUID, or a new UUID you chose>
 
 The manifest follows core/assets/material-manifest.schema.json (StudyHub contract v1).
-Re-importing a package into an existing material requires --material-id equal to that
-material's UUID; otherwise the server treats the manifest id as a new material.
+Pass --material-id for an explicit target: an existing material UUID (new version) or a
+UUID chosen for a new material. Without it the manifest gets a random id and a warning is
+printed, because a retry would otherwise target a different material.
+build.generatorVersion defaults to the version in this skill's SKILL.md.
 """
 
 from __future__ import annotations
@@ -28,6 +31,20 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+
+SKILL_ROOT = Path(__file__).resolve().parents[2]
+VERSION_RE = re.compile(r"^version:\s*['\"]?([0-9][^'\"\s]*)", re.M)
+
+
+def skill_version() -> str:
+    """Version from SKILL.md frontmatter: the default build.generatorVersion."""
+    try:
+        text = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+    except OSError:
+        return "unknown"
+    match = VERSION_RE.search(text)
+    return match.group(1) if match else "unknown"
+
 
 REF_RE = re.compile(r'(src|href|poster|data-src)\s*=\s*"([^"]*)"', re.I)
 SRCSET_RE = re.compile(r'srcset\s*=\s*"([^"]*)"', re.I)
@@ -251,7 +268,7 @@ def make_manifest(args, entry: Path, root: Path, files: list[Path], units: list[
         "build": {
             "sourceRevision": args.source_revision or "local",
             "generator": "interactive-study-guide",
-            "generatorVersion": args.generator_version,
+            "generatorVersion": args.generator_version or skill_version(),
             "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         },
         "capabilities": ["outline", "selection", "clip-text", "clip-math", "clip-figure", "navigate"],
@@ -284,13 +301,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--course-id", default=None, help="course UUID (default zero UUID)")
     parser.add_argument("--course-code", default="", help="course code for the manifest")
     parser.add_argument("--course-title", default="", help="course title for the manifest")
-    parser.add_argument("--material-id", default=None, help="existing material UUID, or a new UUID")
+    parser.add_argument("--material-id", default=None, help="explicit target: existing material UUID (new version) or a new UUID")
     parser.add_argument("--material-title", default="", help="material title for the manifest")
     parser.add_argument("--kind", default="ai-guide", choices=["ai-guide", "personal-html", "derived-note"])
     parser.add_argument("--language", default="zh")
     parser.add_argument("--adapter", default="interactive-study-guide-v1", choices=["interactive-study-guide-v1", "generic-html-v1"])
     parser.add_argument("--source-revision", default="")
-    parser.add_argument("--generator-version", default="5.4")
+    parser.add_argument("--generator-version", default=None, help="build.generatorVersion (default: the version in SKILL.md)")
     parser.add_argument("--trust-mode", default="trusted-interactive", choices=["trusted-interactive", "quarantined-preview"])
     parser.add_argument("--list", action="store_true", help="list every packaged file")
     args = parser.parse_args(argv)
@@ -345,6 +362,12 @@ def main(argv: list[str] | None = None) -> int:
         args.manifest.parent.mkdir(parents=True, exist_ok=True)
         args.manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"manifest   {args.manifest}")
+        print(f"material-id {manifest['material']['id']}")
+        if not args.material_id:
+            print(
+                "warning    no --material-id given: this manifest uses a random material id; a retry would target a different material",
+                file=sys.stderr,
+            )
 
     if args.write:
         args.write.parent.mkdir(parents=True, exist_ok=True)

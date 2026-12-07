@@ -1,4 +1,4 @@
-# Interactive Study Guide v5.3
+# Interactive Study Guide v5.7
 
 把**分批、乱序、来源多样、完整度不固定**的学习资料，持续整理成面向零基础、最终能独立应考的交互式学习 HTML。
 
@@ -34,7 +34,9 @@
 7. guided 默认使用 `core/assets/study-page-template.html`；autonomous 可自选等效组件与结构，维护页面契约，不必复演模板裁剪 SOP；
 8. 新材料到来时更新 `course-state.json` 与施工图，再局部修改页面；
 9. 运行 `node core/scripts/check_page.js page.html`（读取 `data-archetype` / `data-domain`，声明 `data-visual-contract="v1"` 时校验图的完整性）；
-10. 按本轮影响取得 Coverage / Dependency / Correctness / Technical 的适用证据，领域可加专项项；无新修改/失败/疑点即结束，不固定全量复测。
+10. 运行 `python core/scripts/check_math.py page.html` 查公式排版：`<code>` 数学数必须为 0（判据见 `core/references/content-rules.md` §3.1）；
+11. `exam-prep` 页面运行 `python core/scripts/check_training.py page.html` 校验训练下限（≥8 题、四层各 ≥2）；页面容器需带 `data-practice`，契约见 `core/references/page-structure.md` §6.1；
+12. 按本轮影响取得 Coverage / Dependency / Correctness / Technical 的适用证据，领域可加专项项；无新修改/失败/疑点即结束，不固定全量复测。
 
 ## 当前执行路径
 
@@ -46,9 +48,10 @@ guided 提供成熟模板、分单元步骤、裁图对照工具与可运行示�
 
 ## 版本说明
 
-旧版条目仅为历史记录；与当前执行方式冲突时，以 v5.3 及入口规则为准。
+旧版条目仅为历史记录；与当前执行方式冲突时，以 v5.7 及入口规则为准。
 
-- **v5.3（当前）**：引导/自主执行路径；按需加载与规划；工具支持的候选裁图对照；原题/辅助图/改编区分；按风险验证及明确停止条件。
+- **v5.7（当前）**：把 6 条“靠自觉”的软规则改成可判定硬规则——①公式用 LaTeX（`content-rules.md` §3.1 + `check_math.py`，`<code>` 数学数必须 0）；②`exam-prep` 训练下限（每单元 ≥8 题、四层各 ≥2、与考核同形，`check_training.py` + `data-practice` 契约）；③图注不得是规则唯一出处（删图注自检）；④Gate 必须指向具体产物（`verification.md` §0.1）；⑤逐字稿/引文改为 optional adapter；⑥考核材料到达先回填覆盖表。另修 3 条“规则已有但没执行”的案例（不加规则）。
+- **v5.3**：引导/自主执行路径；按需加载与规划；工具支持的候选裁图对照；原题/辅助图/改编区分；按风险验证及明确停止条件。
 
 - **v4.0**：consolidation——保留成熟的 sidebar、scroll-spy、跨页跳转、折叠与验证工具；删除“每题必须 prep”“每页固定自检”等互相冲突的规则；具体课程经验不再作为通用规则。
 - **v5.0**：①页面原型机制——结构由读者任务决定，例题/训练按原型取舍，模板定位为 exam-prep 的参考实现；②图与交互硬规则——每个知识板块至少 1 个视觉锚点、图型分级 A/B/C、图注三要素，checker 增加相应检查。

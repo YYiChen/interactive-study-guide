@@ -1,87 +1,67 @@
-# 平台托管交付（StudyHub）
+# 平台托管交付（StudyHub）— 可选
 
-适用：把本 skill 生成的课程页面从「单文件本地阅读」升级为「服务器托管 + 外挂笔记」。
-本文只规定**交接边界与验收口径**，不复制平台源码；平台实现真相在 StudyHub 仓库。
+适用：只有任务明确要求把已生成的学习页交付到 StudyHub 时才读本文件。默认交付仍是**本地 HTML**，不联网、不上传。
 
-## 1. 分层与不可逆边界
+本文件只写上传端真正依赖的**材料发布契约**、工具用法与数据边界：不记录平台的实时部署状态，也不复制平台内部实现。平台真相在自己的仓库：`contracts/`（发布契约）、`docs/`（当前 release 交接、验收与 runbook）。
 
-- 课程材料：`raw/` 原件只读；页面只改源片段/构建脚本，**不手改构建产物 HTML**。
-- 平台：`C:\Projects\StudyHub`（React/TS/Vite 前端，Django 5.2 + Waitress 后端，SQLite）。
-- 发布：构建 `web/dist` → 打包 release zip → 远端 `C:\StudyHub\releases/<id>` → `activate-release.ps1` 切换 `current`。
-- **笔记数据在数据库与私有上传目录，不随材料构建或发布清空。** 迁移只做加法；改 schema 必须带迁移并演练回滚。
+## 1. 职责边界
 
-## 2. 合约版本（兼容性基线）
+- 本 skill：AI 一级整理、生成有效学习 HTML；用户明确要求时才按规则打包、预检、发布。用户没要求上传时只生成本地页面。
+- 平台：上传后的 HTML 处理与 bridge 注入、笔记/Annotation、手写、同步、导出、平板/APK、服务部署与运维。
+- 只上传学习材料：**不读取、不覆盖个人 Note/Annotation**；发布新材料版本不清个人数据，旧版本出处仍可核查。
+- 账号、域名、部署路径、base URL、课程/材料 ID 等可变配置由任务环境或用户私有配置提供，不写进 skill、HTML 或命令输出。
 
-| 文件 | SHA256 |
-| --- | --- |
-| `contracts/bridge-v1.md` | `b66d650fc0e3dbc54b81d1b5732630ce9ad0f3f5621ccd1ab47e71451ed97c4d` |
-| `contracts/bridge-message.schema.json` | `5c715da7f8a6a6c208987704c3afbb582b0ef00bb3a0f1628732b66155e1e702` |
-| `contracts/material-manifest.schema.json` | `8dcf5c4fd37acf513dfeb02996cad7060953e6c75254e9f9f1a505fc22e8cd58` |
-| `contracts/note-document.schema.json` | `3ce4302be4e34af8a20ea4764288c136b3a628ddd6a1796242582a6460850540` |
-| `contracts/openapi.yaml` | `9c8ae5950508be0f9823471e4a31a574843153208542a3a8ea655def3b23316c` |
+## 2. 发布契约（上传端依赖的最小集合）
 
-改动任一合约必须同步升级版本号并在 StudyHub `docs/` 记录；页面侧不猜测未声明的字段。
+- material manifest v1：`core/assets/material-manifest.schema.json` 给出字段与常量（`manifestVersion=1`、`course{id,code,title}`、`material{id,title,kind,entrypoint,...}`、`units[]`、`files[]{path,sha256,bytes,mime,role}`、`trustMode`）。打包脚本生成的 manifest 必须能满足平台 `contracts/material-manifest.schema.json`。
+- HTTP（相对平台 `/api/v1`，以平台 `contracts/openapi.yaml` 为声明源）：
+  - `GET /session` 取 CSRF token，`POST /session/login` 私有会话登录；
+  - `POST /imports`（multipart：`file` + `courseId`/`materialId`/`title`，`Idempotency-Key` 必填）→ 预检 job；
+  - `GET /imports/{id}` 轮询 `state`（`ready` / `blocked` / `failed` / `published`）与 `report.errors`；
+  - `POST /imports/{id}/publish`（`{trustMode}`，`Idempotency-Key` 必填）→ material/version；
+  - `GET /materials/{id}`、`GET /materials/{id}/versions`、`GET /materials/{id}/versions/{versionId}/manifest`、`GET /materials/{id}/versions/{versionId}/units` 读回材料、清单与 unit map；
+  - `GET /content/{materialId}/{versionId}/<path>` 读回派生页面与资源（平台运行时提供；openapi 未见声明，由发布脚本运行时校验，不在静态兼容检查内）。
+- 兼容性以 `check_contract_sync.py` 的兼容检查为准，**不钉固定 SHA256**；平台内部契约测试留在平台。
 
-## 3. 页面接入（bridge v1）
+## 3. 工具用法
 
-- 课程页通过 iframe 载入，页面只依赖 `window.ISG_BRIDGE` 注入的小型 bridge，不直连平台 API。
-- bridge 四要素校验：`source`、`origin`、`frameSessionId`、`bridgeVersion`；缺一即拒收。
-- 批注单元以标题为锚：`data-isg-anchor`（可选，缺省由平台按标题文字派生）；不要用重复的 `data-isg-anchor`。`data-isg-unit` 在正文里是内容类别标记，不要拿它当全局唯一 ID。
-- 右键菜单、荧光笔使用 CSS Custom Highlight API；文本选择需带单元定位，图片/公式拖拽需有稳定锚点。
-- 离线：页面与字体、MathJax 均本地化，不得依赖 CDN；笔记草稿存 IndexedDB，重连后按 If-Match 重试。
+```powershell
+# 1) 兼容性检查（不给 --platform 时只校验本 skill 内置 schema/示例）
+python core/scripts/check_contract_sync.py
+python core/scripts/check_contract_sync.py --platform <StudyHub 平台仓库根目录>
 
-## 3.1 打包与检查工具
-
-```bash
-# 只报告：文件、缺口、外链、标题单元，不写包
+# 2) 打包：默认 dry-run；只有 --write 才写 ZIP，不自动上传
 python core/scripts/package_material.py site/index.html
+python core/scripts/package_material.py site/index.html --write out.zip --manifest manifest.json --material-id <现有或新建材料 UUID> --course-code DEMO101 --course-title "Demo" --material-title "Demo guide"
 
-# 写包；需要平台导入清单时同时生成 manifest
-python core/scripts/package_material.py site/index.html --write out.zip \
-  --manifest manifest.json --course-code DEMO101 --course-title "Demo" \
-  --material-title "Demo guide" --material-id <现有材料 UUID>
-
-# 平台模式静态检查（可选；旧页不加参数时行为不变）
-node core/scripts/check_page.js site/index.html --platform
+# 3) 静态检查（页面 + manifest）
 node core/scripts/check_page.js site/index.html --platform --manifest manifest.json
 
-# 平台合约与 skill 内置副本是否漂移
-python core/scripts/check_contract_sync.py --platform C:/Projects/StudyHub
+# 4) 显式发布：先预检，确认后发布并读回
+python core/scripts/publish_material.py --base <平台 API URL> --reader-base <平台 Web UI base> --zip out.zip --course-id <uuid> --material-id <uuid> --title "Demo guide" --username <账号> --credentials <私有 JSON> --report publish.json
 
-# 显式发布（密码只放环境变量；TLS 始终校验，无跳过开关）
-python core/scripts/publish_material.py --zip out.zip \
-  --course-id <uuid> --title "Demo guide" --username owner --report publish.json
+# 只预检、不发布（验证缺资源/错误 hash/版本等被平台拒绝）
+python core/scripts/publish_material.py --base <平台 URL> --zip out.zip --course-id <uuid> --material-id <uuid> --title "Demo guide" --username <账号> --preflight-only
 ```
 
-打包脚本默认 dry-run；只有显式 `--write` 才生成 ZIP，不自动上传。静态检查只能证明锚点/清单结构，不能证明 bridge 在同一浏览器会话里真的握手成功；后者必须跑真实页面。
+- 目标必须显式：`--material-id`（修订已有材料，或调用方选定的新 UUID）或 `--new-material`（脚本按包内容派生一个确定性 UUID 并打印，之后更新复用同一 ID）；两者都不给时脚本直接拒绝，避免目标不明的新建。
+- 新建/修订：同一 `materialId` + 新包 = 新版本；发布后脚本校验旧版本仍可读回，并打印可访问 URL。
+- 可访问链接必须验证：脚本用已登录会话 GET reader URL，要求 HTTP 200 + `text/html` + SPA 根节点；`--reader-base` 用于 API 主机与 Web UI 不同源时（API 单独跑在 loopback 时只访问 API 不能证明阅读器可打开）。报告里 `readerUrlVerified=false` 表示链接未验证，**不得声称平台可读**。
+- `--preflight-only` 只上传并等预检结果，不发布；预检 `blocked` 时打印平台报告的错误。
+- 认证：密码从环境变量或 `--credentials` 私有 JSON 读取，不写入 skill、HTML 或输出；HTTPS 始终校验证书。非 loopback 明文 HTTP 默认拒绝，只有用户明确授权该端点时才可 `--allow-plaintext`（该链路不加密，不得称为安全连接）。
+- 幂等：上传/发布的 `Idempotency-Key` 由包内容与显式目标派生，同一命令重试重放同一 job/version；需要真正的新请求时显式 `--idempotency-key`。
+- 旧页面（没有 manifest）：不写 `--manifest` 打包，上传时显式给 `courseId`/`materialId`/`title`；平台按入口页回退生成 manifest（kind 依据 adapter 推断），发布流程相同。
+- 读回：派生 entry（bridge 标记）、version manifest、每个非 HTML 资源的 HTTP 状态与 sha256、units 唯一性、旧版本可访问、reader 链接可打开；结果打印并写入 `--report`。任一步失败即视为交付未完成。
 
-## 4. 保存协议
+## 4. 数据与信任边界
 
-- 服务端以 `ETag: "note-<id>-r<revision>"` 做乐观锁；客户端保存带 `If-Match`。
-- `428` = 缺少前置条件；`412` = 版本冲突，弹冲突条并提供「另存分支 / 查看差异」，不得静默覆盖。
-- 重试必须复用同一 `Idempotency-Key`；服务端按 key 重放结果。正文与标题分开保存，切换笔记时取消上一笔记的防抖任务。
-- 服务端从正文派生 `plain_text` 供搜索；笔记正文是权威数据，导出 Markdown/PDF 从服务端版本生成。
+- 发布不改笔记/Annotation；HTML 重建只替换派生页面。
+- 上传 HTML 是“可信交互”而非沙箱：bridge 由平台注入，未知脚本按平台规则隔离；`trustMode` 由发布者显式选择（默认 `trusted-interactive`，不确定时用 `quarantined-preview`）。
+- 本 skill 不实现 bridge、笔记协议、手写/平板或服务器运维；这些以平台文档为准，需要时只引用，不在教学规则里追踪内部变化。
 
-## 5. 部署拓扑与红线
+## 5. 平台文档（引用，不复制）
 
-- Waitress 只监听 `127.0.0.1:54983`；Caddy 只监听 `127.0.0.1:54883`（配置必须有 `bind 127.0.0.1`）。
-- 不接管现有 80/443，不改 sshd、不改其他服务 owner、不抢既有端口。
-- **禁止用忽略 TLS 错误或明文密码公网登录来冒充上线。** 公网 HTTPS 需要域名/DNS/证书授权，缺失时保持回环部署并把阻塞写清楚。
-- Windows 计划任务用 SYSTEM + BootTrigger，`StopOnIdleEnd=false`，`RestartCount=999`；安全软件可能整树杀进程，出现「任务 Ready 但无监听」先查外部杀软。
-- 远端只经 `ssh -tt guha` 交互通道；传文件用 base64 分块 + SHA256 校验，不依赖开发机常驻的 Vite/Node/FRP。
-
-## 6. 每次平台交付的最小验收
-
-1. 构建并在 clean tree 打 release；记录 release id、zip SHA256、`gitCommit`。
-2. 安装/激活后检查：`/api/v1/health/live`、`/ready`、仅回环监听、当前 release 指针。
-3. API 验收：登录、课程/材料、笔记 CRUD、ETag 412、幂等重放、来源、导出、越权隔离、登出。
-4. UI 验收：登录跳转、课程页 iframe、bridge 握手、选中/荧光笔、右键菜单、自动保存、离线重试、冲突分支、Markdown 导出、零 console error。
-5. 运维演练：备份 → 恢复到临时目录并启动健康检查；回滚到上一 release 做只读冒烟再切回。
-6. 证据写入 StudyHub `docs/acceptance/<date>-<release>/`，并在任务表记录命令、结果、限制；**本地/回环通过 ≠ 公网通过 ≠ 平板实机通过**。
-
-## 7. 已知限制（截至 2026-10-27）
-
-- 公网 54883 仍为回环部署：无域名/DNS/80/443 授权，TLS 未上线；不得声称公网可用。
-- 平板实测（V20）留待桌面交付后单独阶段。
-- 服务器 360 曾整树杀进程，已由用户退出；运维文档记录该冲突。
-- 本 skill 只保存接入规则与合约哈希，不保存平台源码；平台变更在 StudyHub 仓库提交。
+- `contracts/material-manifest.schema.json`、`contracts/openapi.yaml`：发布契约。
+- `contracts/bridge-v1.md`、`contracts/bridge-message.schema.json`：bridge 注入与页面锚点（生成页面只需 `data-isg-anchor` 语义，不实现 bridge）。
+- `docs/handoff-*.md`：当前 release 与线上状态（实时事实以平台最新交接为准，skill 不保存部署状态）。
+- `docs/runbook.md`、`docs/ownership.md`：部署/备份/归属（只供了解，skill 不执行服务器操作）。
